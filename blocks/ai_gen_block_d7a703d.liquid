@@ -1,3 +1,6 @@
+{%- if block.settings.background_image != blank -%}
+<link rel="preload" as="image" href="{{ block.settings.background_image | image_url: width: 2000 }}" media="(min-width: 750px)" fetchpriority="high">
+{%- endif -%}
 {% doc %}
   @prompt
     Create a luxury vintage-style Shopify hero section inspired by an antique treasure collection display.

@@ -266,7 +266,7 @@
         {% if block.settings.image %}
           <img
             src="{{ block.settings.image | image_url: width: 1200 }}"
-            alt="{{ block.settings.image.alt | escape }}"
+            alt="{{ block.settings.image.alt | default: 'Beg Borrow Steal Studio - Curated Vintage & Luxury Boutique in Bandra West, Mumbai' | escape }}"
             loading="lazy"
             width="{{ block.settings.image.width }}"
             height="{{ block.settings.image.height }}"
