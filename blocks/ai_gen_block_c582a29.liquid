@@ -335,7 +335,14 @@
   }
 {% endstyle %}
 
-<luxury-testimonials-{{ ai_gen_id }} class="ai-luxury-testimonials-{{ ai_gen_id }}" {{ block.shopify_attributes }}>
+<luxury-testimonials-{{ ai_gen_id }}
+  class="ai-luxury-testimonials-{{ ai_gen_id }}"
+  data-auto-scroll="{{ block.settings.enable_auto_scroll }}"
+  data-scroll-speed="{{ block.settings.auto_scroll_speed | default: 4 }}"
+  data-google-key="{{ block.settings.google_places_api_key | escape }}"
+  data-google-place="{{ block.settings.google_place_id | escape }}"
+  {{ block.shopify_attributes }}
+>
   <div class="ai-luxury-testimonials-bg-{{ ai_gen_id }}" {% if block.settings.background_image %}style="background-image: url('{{ block.settings.background_image | image_url: width: 2000 }}');"{% endif %}>
     {% unless block.settings.background_image %}
       {{ 'hero-apparel-1' | placeholder_svg_tag }}
@@ -469,6 +476,124 @@
         });
 
         this.showSlide(this.currentSlide);
+        this.initAutoScroll();
+        this.loadGoogleReviews();
+      }
+
+      initAutoScroll() {
+        if (this.autoScrollTimer) clearInterval(this.autoScrollTimer);
+        const enabled = this.dataset.autoScroll !== 'false';
+        const speedSec = parseInt(this.dataset.scrollSpeed || '4', 10);
+        if (!enabled || this.slides.length <= 1) return;
+
+        const startTimer = () => {
+          if (this.autoScrollTimer) clearInterval(this.autoScrollTimer);
+          this.autoScrollTimer = setInterval(() => this.nextSlide(), speedSec * 1000);
+        };
+        const stopTimer = () => {
+          if (this.autoScrollTimer) {
+            clearInterval(this.autoScrollTimer);
+            this.autoScrollTimer = null;
+          }
+        };
+
+        startTimer();
+        if (!this._hoverBound) {
+          this._hoverBound = true;
+          this.addEventListener('mouseenter', stopTimer);
+          this.addEventListener('mouseleave', startTimer);
+          this.addEventListener('touchstart', stopTimer, { passive: true });
+          this.addEventListener('touchend', startTimer, { passive: true });
+        }
+      }
+
+      async loadGoogleReviews() {
+        const apiKey = (this.dataset.googleKey || '').trim();
+        const placeId = (this.dataset.googlePlace || '').trim();
+        if (!apiKey || !placeId) return;
+
+        try {
+          const resp = await fetch(
+            `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?fields=reviews,rating,userRatingCount&key=${encodeURIComponent(apiKey)}`
+          );
+          if (!resp.ok) return;
+          const data = await resp.json();
+          const reviews = (data.reviews || []).filter(r => (r.rating || 5) >= 4 && r.text?.text?.trim());
+          if (reviews.length === 0) return;
+
+          const container = this.querySelector('.ai-luxury-testimonials-content-{{ ai_gen_id }}');
+          if (!container) return;
+
+          // Remove existing static slides
+          this.slides.forEach(s => s.remove());
+          const controlsEl = this.querySelector('.ai-luxury-testimonials-controls-{{ ai_gen_id }}');
+
+          // Group reviews into pairs (2 per slide)
+          const newSlides = [];
+          for (let i = 0; i < reviews.length; i += 2) {
+            const pair = reviews.slice(i, i + 2);
+            const slideDiv = document.createElement('div');
+            slideDiv.className = 'ai-luxury-testimonials-grid-{{ ai_gen_id }}';
+            slideDiv.dataset.slide = String(newSlides.length);
+            slideDiv.style.display = newSlides.length === 0 ? 'grid' : 'none';
+
+            pair.forEach(rev => {
+              const card = document.createElement('div');
+              card.className = 'ai-luxury-testimonial-card-{{ ai_gen_id }}';
+
+              const starsDiv = document.createElement('div');
+              starsDiv.className = 'ai-luxury-testimonial-stars-{{ ai_gen_id }}';
+              const starCount = Math.min(5, Math.max(1, Math.round(rev.rating || 5)));
+              for (let s = 0; s < starCount; s++) {
+                const sp = document.createElement('span');
+                sp.className = 'ai-luxury-testimonial-star-{{ ai_gen_id }}';
+                sp.textContent = '★';
+                starsDiv.appendChild(sp);
+              }
+
+              const textP = document.createElement('p');
+              textP.className = 'ai-luxury-testimonial-text-{{ ai_gen_id }}';
+              const rawText = rev.text.text.trim();
+              textP.textContent = `"${rawText.length > 220 ? rawText.slice(0, 217).trim() + '...' : rawText}"`;
+
+              const authorP = document.createElement('p');
+              authorP.className = 'ai-luxury-testimonial-author-{{ ai_gen_id }}';
+              const authorName = (rev.authorAttribution?.displayName || 'Google Reviewer').toUpperCase();
+              authorP.textContent = `— ${authorName} · GOOGLE REVIEW`;
+
+              card.appendChild(starsDiv);
+              card.appendChild(textP);
+              card.appendChild(authorP);
+              slideDiv.appendChild(card);
+            });
+
+            if (controlsEl) container.insertBefore(slideDiv, controlsEl);
+            else container.appendChild(slideDiv);
+            newSlides.push(slideDiv);
+          }
+
+          this.slides = newSlides;
+          this.currentSlide = 0;
+
+          // Update dots if controls exist
+          const dotsWrap = this.querySelector('.ai-luxury-testimonials-dots-{{ ai_gen_id }}');
+          if (dotsWrap) {
+            dotsWrap.innerHTML = '';
+            this.dots = newSlides.map((_, idx) => {
+              const dot = document.createElement('span');
+              dot.className = 'ai-luxury-testimonials-dot-{{ ai_gen_id }}' + (idx === 0 ? ' active' : '');
+              dot.dataset.slide = String(idx);
+              dot.addEventListener('click', () => this.goToSlide(idx));
+              dotsWrap.appendChild(dot);
+              return dot;
+            });
+          }
+
+          this.showSlide(0);
+          this.initAutoScroll();
+        } catch (e) {
+          // Keep static fallback reviews silently
+        }
       }
 
       showSlide(index) {
@@ -498,16 +623,370 @@
       nextSlide() {
         this.currentSlide = (this.currentSlide + 1) % this.slides.length;
         this.showSlide(this.currentSlide);
+        this.initAutoScroll();
+        this.loadGoogleReviews();
+      }
+
+      initAutoScroll() {
+        if (this.autoScrollTimer) clearInterval(this.autoScrollTimer);
+        const enabled = this.dataset.autoScroll !== 'false';
+        const speedSec = parseInt(this.dataset.scrollSpeed || '4', 10);
+        if (!enabled || this.slides.length <= 1) return;
+
+        const startTimer = () => {
+          if (this.autoScrollTimer) clearInterval(this.autoScrollTimer);
+          this.autoScrollTimer = setInterval(() => this.nextSlide(), speedSec * 1000);
+        };
+        const stopTimer = () => {
+          if (this.autoScrollTimer) {
+            clearInterval(this.autoScrollTimer);
+            this.autoScrollTimer = null;
+          }
+        };
+
+        startTimer();
+        if (!this._hoverBound) {
+          this._hoverBound = true;
+          this.addEventListener('mouseenter', stopTimer);
+          this.addEventListener('mouseleave', startTimer);
+          this.addEventListener('touchstart', stopTimer, { passive: true });
+          this.addEventListener('touchend', startTimer, { passive: true });
+        }
+      }
+
+      async loadGoogleReviews() {
+        const apiKey = (this.dataset.googleKey || '').trim();
+        const placeId = (this.dataset.googlePlace || '').trim();
+        if (!apiKey || !placeId) return;
+
+        try {
+          const resp = await fetch(
+            `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?fields=reviews,rating,userRatingCount&key=${encodeURIComponent(apiKey)}`
+          );
+          if (!resp.ok) return;
+          const data = await resp.json();
+          const reviews = (data.reviews || []).filter(r => (r.rating || 5) >= 4 && r.text?.text?.trim());
+          if (reviews.length === 0) return;
+
+          const container = this.querySelector('.ai-luxury-testimonials-content-{{ ai_gen_id }}');
+          if (!container) return;
+
+          // Remove existing static slides
+          this.slides.forEach(s => s.remove());
+          const controlsEl = this.querySelector('.ai-luxury-testimonials-controls-{{ ai_gen_id }}');
+
+          // Group reviews into pairs (2 per slide)
+          const newSlides = [];
+          for (let i = 0; i < reviews.length; i += 2) {
+            const pair = reviews.slice(i, i + 2);
+            const slideDiv = document.createElement('div');
+            slideDiv.className = 'ai-luxury-testimonials-grid-{{ ai_gen_id }}';
+            slideDiv.dataset.slide = String(newSlides.length);
+            slideDiv.style.display = newSlides.length === 0 ? 'grid' : 'none';
+
+            pair.forEach(rev => {
+              const card = document.createElement('div');
+              card.className = 'ai-luxury-testimonial-card-{{ ai_gen_id }}';
+
+              const starsDiv = document.createElement('div');
+              starsDiv.className = 'ai-luxury-testimonial-stars-{{ ai_gen_id }}';
+              const starCount = Math.min(5, Math.max(1, Math.round(rev.rating || 5)));
+              for (let s = 0; s < starCount; s++) {
+                const sp = document.createElement('span');
+                sp.className = 'ai-luxury-testimonial-star-{{ ai_gen_id }}';
+                sp.textContent = '★';
+                starsDiv.appendChild(sp);
+              }
+
+              const textP = document.createElement('p');
+              textP.className = 'ai-luxury-testimonial-text-{{ ai_gen_id }}';
+              const rawText = rev.text.text.trim();
+              textP.textContent = `"${rawText.length > 220 ? rawText.slice(0, 217).trim() + '...' : rawText}"`;
+
+              const authorP = document.createElement('p');
+              authorP.className = 'ai-luxury-testimonial-author-{{ ai_gen_id }}';
+              const authorName = (rev.authorAttribution?.displayName || 'Google Reviewer').toUpperCase();
+              authorP.textContent = `— ${authorName} · GOOGLE REVIEW`;
+
+              card.appendChild(starsDiv);
+              card.appendChild(textP);
+              card.appendChild(authorP);
+              slideDiv.appendChild(card);
+            });
+
+            if (controlsEl) container.insertBefore(slideDiv, controlsEl);
+            else container.appendChild(slideDiv);
+            newSlides.push(slideDiv);
+          }
+
+          this.slides = newSlides;
+          this.currentSlide = 0;
+
+          // Update dots if controls exist
+          const dotsWrap = this.querySelector('.ai-luxury-testimonials-dots-{{ ai_gen_id }}');
+          if (dotsWrap) {
+            dotsWrap.innerHTML = '';
+            this.dots = newSlides.map((_, idx) => {
+              const dot = document.createElement('span');
+              dot.className = 'ai-luxury-testimonials-dot-{{ ai_gen_id }}' + (idx === 0 ? ' active' : '');
+              dot.dataset.slide = String(idx);
+              dot.addEventListener('click', () => this.goToSlide(idx));
+              dotsWrap.appendChild(dot);
+              return dot;
+            });
+          }
+
+          this.showSlide(0);
+          this.initAutoScroll();
+        } catch (e) {
+          // Keep static fallback reviews silently
+        }
       }
 
       prevSlide() {
         this.currentSlide = (this.currentSlide - 1 + this.slides.length) % this.slides.length;
         this.showSlide(this.currentSlide);
+        this.initAutoScroll();
+        this.loadGoogleReviews();
+      }
+
+      initAutoScroll() {
+        if (this.autoScrollTimer) clearInterval(this.autoScrollTimer);
+        const enabled = this.dataset.autoScroll !== 'false';
+        const speedSec = parseInt(this.dataset.scrollSpeed || '4', 10);
+        if (!enabled || this.slides.length <= 1) return;
+
+        const startTimer = () => {
+          if (this.autoScrollTimer) clearInterval(this.autoScrollTimer);
+          this.autoScrollTimer = setInterval(() => this.nextSlide(), speedSec * 1000);
+        };
+        const stopTimer = () => {
+          if (this.autoScrollTimer) {
+            clearInterval(this.autoScrollTimer);
+            this.autoScrollTimer = null;
+          }
+        };
+
+        startTimer();
+        if (!this._hoverBound) {
+          this._hoverBound = true;
+          this.addEventListener('mouseenter', stopTimer);
+          this.addEventListener('mouseleave', startTimer);
+          this.addEventListener('touchstart', stopTimer, { passive: true });
+          this.addEventListener('touchend', startTimer, { passive: true });
+        }
+      }
+
+      async loadGoogleReviews() {
+        const apiKey = (this.dataset.googleKey || '').trim();
+        const placeId = (this.dataset.googlePlace || '').trim();
+        if (!apiKey || !placeId) return;
+
+        try {
+          const resp = await fetch(
+            `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?fields=reviews,rating,userRatingCount&key=${encodeURIComponent(apiKey)}`
+          );
+          if (!resp.ok) return;
+          const data = await resp.json();
+          const reviews = (data.reviews || []).filter(r => (r.rating || 5) >= 4 && r.text?.text?.trim());
+          if (reviews.length === 0) return;
+
+          const container = this.querySelector('.ai-luxury-testimonials-content-{{ ai_gen_id }}');
+          if (!container) return;
+
+          // Remove existing static slides
+          this.slides.forEach(s => s.remove());
+          const controlsEl = this.querySelector('.ai-luxury-testimonials-controls-{{ ai_gen_id }}');
+
+          // Group reviews into pairs (2 per slide)
+          const newSlides = [];
+          for (let i = 0; i < reviews.length; i += 2) {
+            const pair = reviews.slice(i, i + 2);
+            const slideDiv = document.createElement('div');
+            slideDiv.className = 'ai-luxury-testimonials-grid-{{ ai_gen_id }}';
+            slideDiv.dataset.slide = String(newSlides.length);
+            slideDiv.style.display = newSlides.length === 0 ? 'grid' : 'none';
+
+            pair.forEach(rev => {
+              const card = document.createElement('div');
+              card.className = 'ai-luxury-testimonial-card-{{ ai_gen_id }}';
+
+              const starsDiv = document.createElement('div');
+              starsDiv.className = 'ai-luxury-testimonial-stars-{{ ai_gen_id }}';
+              const starCount = Math.min(5, Math.max(1, Math.round(rev.rating || 5)));
+              for (let s = 0; s < starCount; s++) {
+                const sp = document.createElement('span');
+                sp.className = 'ai-luxury-testimonial-star-{{ ai_gen_id }}';
+                sp.textContent = '★';
+                starsDiv.appendChild(sp);
+              }
+
+              const textP = document.createElement('p');
+              textP.className = 'ai-luxury-testimonial-text-{{ ai_gen_id }}';
+              const rawText = rev.text.text.trim();
+              textP.textContent = `"${rawText.length > 220 ? rawText.slice(0, 217).trim() + '...' : rawText}"`;
+
+              const authorP = document.createElement('p');
+              authorP.className = 'ai-luxury-testimonial-author-{{ ai_gen_id }}';
+              const authorName = (rev.authorAttribution?.displayName || 'Google Reviewer').toUpperCase();
+              authorP.textContent = `— ${authorName} · GOOGLE REVIEW`;
+
+              card.appendChild(starsDiv);
+              card.appendChild(textP);
+              card.appendChild(authorP);
+              slideDiv.appendChild(card);
+            });
+
+            if (controlsEl) container.insertBefore(slideDiv, controlsEl);
+            else container.appendChild(slideDiv);
+            newSlides.push(slideDiv);
+          }
+
+          this.slides = newSlides;
+          this.currentSlide = 0;
+
+          // Update dots if controls exist
+          const dotsWrap = this.querySelector('.ai-luxury-testimonials-dots-{{ ai_gen_id }}');
+          if (dotsWrap) {
+            dotsWrap.innerHTML = '';
+            this.dots = newSlides.map((_, idx) => {
+              const dot = document.createElement('span');
+              dot.className = 'ai-luxury-testimonials-dot-{{ ai_gen_id }}' + (idx === 0 ? ' active' : '');
+              dot.dataset.slide = String(idx);
+              dot.addEventListener('click', () => this.goToSlide(idx));
+              dotsWrap.appendChild(dot);
+              return dot;
+            });
+          }
+
+          this.showSlide(0);
+          this.initAutoScroll();
+        } catch (e) {
+          // Keep static fallback reviews silently
+        }
       }
 
       goToSlide(index) {
         this.currentSlide = index;
         this.showSlide(this.currentSlide);
+        this.initAutoScroll();
+        this.loadGoogleReviews();
+      }
+
+      initAutoScroll() {
+        if (this.autoScrollTimer) clearInterval(this.autoScrollTimer);
+        const enabled = this.dataset.autoScroll !== 'false';
+        const speedSec = parseInt(this.dataset.scrollSpeed || '4', 10);
+        if (!enabled || this.slides.length <= 1) return;
+
+        const startTimer = () => {
+          if (this.autoScrollTimer) clearInterval(this.autoScrollTimer);
+          this.autoScrollTimer = setInterval(() => this.nextSlide(), speedSec * 1000);
+        };
+        const stopTimer = () => {
+          if (this.autoScrollTimer) {
+            clearInterval(this.autoScrollTimer);
+            this.autoScrollTimer = null;
+          }
+        };
+
+        startTimer();
+        if (!this._hoverBound) {
+          this._hoverBound = true;
+          this.addEventListener('mouseenter', stopTimer);
+          this.addEventListener('mouseleave', startTimer);
+          this.addEventListener('touchstart', stopTimer, { passive: true });
+          this.addEventListener('touchend', startTimer, { passive: true });
+        }
+      }
+
+      async loadGoogleReviews() {
+        const apiKey = (this.dataset.googleKey || '').trim();
+        const placeId = (this.dataset.googlePlace || '').trim();
+        if (!apiKey || !placeId) return;
+
+        try {
+          const resp = await fetch(
+            `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?fields=reviews,rating,userRatingCount&key=${encodeURIComponent(apiKey)}`
+          );
+          if (!resp.ok) return;
+          const data = await resp.json();
+          const reviews = (data.reviews || []).filter(r => (r.rating || 5) >= 4 && r.text?.text?.trim());
+          if (reviews.length === 0) return;
+
+          const container = this.querySelector('.ai-luxury-testimonials-content-{{ ai_gen_id }}');
+          if (!container) return;
+
+          // Remove existing static slides
+          this.slides.forEach(s => s.remove());
+          const controlsEl = this.querySelector('.ai-luxury-testimonials-controls-{{ ai_gen_id }}');
+
+          // Group reviews into pairs (2 per slide)
+          const newSlides = [];
+          for (let i = 0; i < reviews.length; i += 2) {
+            const pair = reviews.slice(i, i + 2);
+            const slideDiv = document.createElement('div');
+            slideDiv.className = 'ai-luxury-testimonials-grid-{{ ai_gen_id }}';
+            slideDiv.dataset.slide = String(newSlides.length);
+            slideDiv.style.display = newSlides.length === 0 ? 'grid' : 'none';
+
+            pair.forEach(rev => {
+              const card = document.createElement('div');
+              card.className = 'ai-luxury-testimonial-card-{{ ai_gen_id }}';
+
+              const starsDiv = document.createElement('div');
+              starsDiv.className = 'ai-luxury-testimonial-stars-{{ ai_gen_id }}';
+              const starCount = Math.min(5, Math.max(1, Math.round(rev.rating || 5)));
+              for (let s = 0; s < starCount; s++) {
+                const sp = document.createElement('span');
+                sp.className = 'ai-luxury-testimonial-star-{{ ai_gen_id }}';
+                sp.textContent = '★';
+                starsDiv.appendChild(sp);
+              }
+
+              const textP = document.createElement('p');
+              textP.className = 'ai-luxury-testimonial-text-{{ ai_gen_id }}';
+              const rawText = rev.text.text.trim();
+              textP.textContent = `"${rawText.length > 220 ? rawText.slice(0, 217).trim() + '...' : rawText}"`;
+
+              const authorP = document.createElement('p');
+              authorP.className = 'ai-luxury-testimonial-author-{{ ai_gen_id }}';
+              const authorName = (rev.authorAttribution?.displayName || 'Google Reviewer').toUpperCase();
+              authorP.textContent = `— ${authorName} · GOOGLE REVIEW`;
+
+              card.appendChild(starsDiv);
+              card.appendChild(textP);
+              card.appendChild(authorP);
+              slideDiv.appendChild(card);
+            });
+
+            if (controlsEl) container.insertBefore(slideDiv, controlsEl);
+            else container.appendChild(slideDiv);
+            newSlides.push(slideDiv);
+          }
+
+          this.slides = newSlides;
+          this.currentSlide = 0;
+
+          // Update dots if controls exist
+          const dotsWrap = this.querySelector('.ai-luxury-testimonials-dots-{{ ai_gen_id }}');
+          if (dotsWrap) {
+            dotsWrap.innerHTML = '';
+            this.dots = newSlides.map((_, idx) => {
+              const dot = document.createElement('span');
+              dot.className = 'ai-luxury-testimonials-dot-{{ ai_gen_id }}' + (idx === 0 ? ' active' : '');
+              dot.dataset.slide = String(idx);
+              dot.addEventListener('click', () => this.goToSlide(idx));
+              dotsWrap.appendChild(dot);
+              return dot;
+            });
+          }
+
+          this.showSlide(0);
+          this.initAutoScroll();
+        } catch (e) {
+          // Keep static fallback reviews silently
+        }
       }
     }
 
@@ -951,6 +1430,36 @@
       "id": "show_controls",
       "label": "Show controls",
       "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_auto_scroll",
+      "label": "Enable auto-scroll",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "auto_scroll_speed",
+      "label": "Auto-scroll interval",
+      "min": 2,
+      "max": 10,
+      "step": 1,
+      "unit": "s",
+      "default": 4
+    },
+    {
+      "type": "header",
+      "content": "Google Reviews (Live Sync)"
+    },
+    {
+      "type": "text",
+      "id": "google_places_api_key",
+      "label": "Google Places API Key"
+    },
+    {
+      "type": "text",
+      "id": "google_place_id",
+      "label": "Google Place ID"
     },
     {
       "type": "range",
