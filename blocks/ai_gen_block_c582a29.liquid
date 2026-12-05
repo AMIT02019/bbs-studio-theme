@@ -333,6 +333,42 @@
       background-attachment: scroll;
     }
   }
+
+  .ai-luxury-marquee-wrapper-{{ ai_gen_id }} {
+    overflow: hidden;
+    width: 100%;
+    position: relative;
+    mask-image: linear-gradient(to right, transparent, black 4%, black 96%, transparent);
+    -webkit-mask-image: linear-gradient(to right, transparent, black 4%, black 96%, transparent);
+  }
+  .ai-luxury-marquee-track-{{ ai_gen_id }} {
+    display: flex;
+    gap: {{ block.settings.testimonial_gap }}px;
+    width: max-content;
+    animation: aiLuxuryMarquee{{ ai_gen_id }} 36s linear infinite;
+    will-change: transform;
+  }
+  .ai-luxury-marquee-wrapper-{{ ai_gen_id }}:hover .ai-luxury-marquee-track-{{ ai_gen_id }} {
+    animation-play-state: paused;
+  }
+  .ai-luxury-marquee-track-{{ ai_gen_id }} .ai-luxury-testimonial-card-{{ ai_gen_id }} {
+    flex: 0 0 480px;
+    max-width: 480px;
+  }
+  @media (max-width: 749px) {
+    .ai-luxury-marquee-track-{{ ai_gen_id }} {
+      gap: 20px;
+      animation-duration: 28s;
+    }
+    .ai-luxury-marquee-track-{{ ai_gen_id }} .ai-luxury-testimonial-card-{{ ai_gen_id }} {
+      flex: 0 0 82vw;
+      max-width: 82vw;
+    }
+  }
+  @keyframes aiLuxuryMarquee{{ ai_gen_id }} {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-50%); }
+  }
 {% endstyle %}
 
 <luxury-testimonials-{{ ai_gen_id }}
@@ -420,34 +456,6 @@
         </div>
       {% endif %}
 
-      {% if block.settings.testimonial_5_text != blank or block.settings.testimonial_6_text != blank %}
-        <div class="ai-luxury-testimonials-grid-{{ ai_gen_id }}" data-slide="2" style="display: none;">
-          {% for i in (5..6) %}
-            {% liquid
-              assign testimonial_text_key = 'testimonial_' | append: i | append: '_text'
-              assign testimonial_author_key = 'testimonial_' | append: i | append: '_author'
-              assign testimonial_rating_key = 'testimonial_' | append: i | append: '_rating'
-              assign testimonial_text = block.settings[testimonial_text_key]
-              assign testimonial_author = block.settings[testimonial_author_key]
-              assign testimonial_rating = block.settings[testimonial_rating_key]
-            %}
-            {% if testimonial_text != blank %}
-              <div class="ai-luxury-testimonial-card-{{ ai_gen_id }}">
-                <div class="ai-luxury-testimonial-stars-{{ ai_gen_id }}">
-                  {% for star in (1..testimonial_rating) %}
-                    <span class="ai-luxury-testimonial-star-{{ ai_gen_id }}">★</span>
-                  {% endfor %}
-                </div>
-                <p class="ai-luxury-testimonial-text-{{ ai_gen_id }}">"{{ testimonial_text }}"</p>
-                {% if testimonial_author != blank %}
-                  <p class="ai-luxury-testimonial-author-{{ ai_gen_id }}">— {{ testimonial_author }}</p>
-                {% endif %}
-              </div>
-            {% endif %}
-          {% endfor %}
-        </div>
-      {% endif %}
-
       {% if block.settings.show_controls %}
         <div class="ai-luxury-testimonials-controls-{{ ai_gen_id }}">
           <button class="ai-luxury-testimonials-arrow-{{ ai_gen_id }} ai-luxury-testimonials-prev-{{ ai_gen_id }}" aria-label="Previous testimonials">
@@ -460,9 +468,6 @@
             <span class="ai-luxury-testimonials-dot-{{ ai_gen_id }} active" data-slide="0"></span>
             {% if block.settings.testimonial_3_text != blank or block.settings.testimonial_4_text != blank %}
               <span class="ai-luxury-testimonials-dot-{{ ai_gen_id }}" data-slide="1"></span>
-            {% endif %}
-            {% if block.settings.testimonial_5_text != blank or block.settings.testimonial_6_text != blank %}
-              <span class="ai-luxury-testimonials-dot-{{ ai_gen_id }}" data-slide="2"></span>
             {% endif %}
           </div>
           
