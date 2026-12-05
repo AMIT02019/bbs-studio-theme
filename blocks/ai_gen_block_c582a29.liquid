@@ -420,6 +420,34 @@
         </div>
       {% endif %}
 
+      {% if block.settings.testimonial_5_text != blank or block.settings.testimonial_6_text != blank %}
+        <div class="ai-luxury-testimonials-grid-{{ ai_gen_id }}" data-slide="2" style="display: none;">
+          {% for i in (5..6) %}
+            {% liquid
+              assign testimonial_text_key = 'testimonial_' | append: i | append: '_text'
+              assign testimonial_author_key = 'testimonial_' | append: i | append: '_author'
+              assign testimonial_rating_key = 'testimonial_' | append: i | append: '_rating'
+              assign testimonial_text = block.settings[testimonial_text_key]
+              assign testimonial_author = block.settings[testimonial_author_key]
+              assign testimonial_rating = block.settings[testimonial_rating_key]
+            %}
+            {% if testimonial_text != blank %}
+              <div class="ai-luxury-testimonial-card-{{ ai_gen_id }}">
+                <div class="ai-luxury-testimonial-stars-{{ ai_gen_id }}">
+                  {% for star in (1..testimonial_rating) %}
+                    <span class="ai-luxury-testimonial-star-{{ ai_gen_id }}">★</span>
+                  {% endfor %}
+                </div>
+                <p class="ai-luxury-testimonial-text-{{ ai_gen_id }}">"{{ testimonial_text }}"</p>
+                {% if testimonial_author != blank %}
+                  <p class="ai-luxury-testimonial-author-{{ ai_gen_id }}">— {{ testimonial_author }}</p>
+                {% endif %}
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% endif %}
+
       {% if block.settings.show_controls %}
         <div class="ai-luxury-testimonials-controls-{{ ai_gen_id }}">
           <button class="ai-luxury-testimonials-arrow-{{ ai_gen_id }} ai-luxury-testimonials-prev-{{ ai_gen_id }}" aria-label="Previous testimonials">
@@ -432,6 +460,9 @@
             <span class="ai-luxury-testimonials-dot-{{ ai_gen_id }} active" data-slide="0"></span>
             {% if block.settings.testimonial_3_text != blank or block.settings.testimonial_4_text != blank %}
               <span class="ai-luxury-testimonials-dot-{{ ai_gen_id }}" data-slide="1"></span>
+            {% endif %}
+            {% if block.settings.testimonial_5_text != blank or block.settings.testimonial_6_text != blank %}
+              <span class="ai-luxury-testimonials-dot-{{ ai_gen_id }}" data-slide="2"></span>
             {% endif %}
           </div>
           
